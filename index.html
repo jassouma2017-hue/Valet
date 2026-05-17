@@ -1,0 +1,2131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#1e1b4b" />
+<title>Soiree Valet — Key Log</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  html, body, #root { height: 100%; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-type="module">
+const { useState, useEffect, useMemo, useRef } = React;
+
+// ── localStorage adapter (mimics window.storage from claude.ai) ─────────────
+window.storage = {
+  async get(key) {
+    try { const v = localStorage.getItem(key); return v == null ? null : { value: v }; }
+    catch { return null; }
+  },
+  async set(key, value) {
+    try { localStorage.setItem(key, value); return { value }; } catch { return null; }
+  },
+};
+
+// ── Lucide-react icon shims (inline SVGs) ──────────────────────────────────
+const Ico = ({ children, size = 24, strokeWidth = 2, className = "", style = {}, ...p }) =>
+  React.createElement("svg", {
+    xmlns: "http://www.w3.org/2000/svg",
+    width: size, height: size,
+    viewBox: "0 0 24 24",
+    fill: "none", stroke: "currentColor",
+    strokeWidth, strokeLinecap: "round", strokeLinejoin: "round",
+    className, style, ...p
+  }, children);
+const ICON_W = (cls) => cls?.match(/w-(\d+(\.\d+)?)/);
+const ICON_H = (cls) => cls?.match(/h-(\d+(\.\d+)?)/);
+const sized = (paths) => (props) => {
+  const w = ICON_W(props.className);
+  const sz = w ? Number(w[1]) * 4 : (props.size || 16);
+  return React.createElement(Ico, { ...props, size: sz }, paths);
+};
+
+const Plus          = sized(<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>);
+const Radio         = sized(<><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/></>);
+const Search        = sized(<><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></>);
+const Trash2        = sized(<><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></>);
+const Clock         = sized(<><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>);
+const User          = sized(<><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></>);
+const Car           = sized(<><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2"/><circle cx="6.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></>);
+const X             = sized(<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>);
+const AlertCircle   = sized(<><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></>);
+const CheckCircle2  = sized(<><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></>);
+const History       = sized(<><path d="M3 12a9 9 0 1 0 9-9 9.74 9.74 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></>);
+const RotateCw      = sized(<><polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 5.64 5.64L23 10"/></>);
+const Sparkles      = sized(<><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></>);
+const KeyRound      = sized(<><path d="M2 22l3-3m5-7a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-2 2l-6 6m4-4 3 3"/></>);
+const MessageSquare = sized(<><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></>);
+const Camera        = sized(<><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></>);
+const FileDown      = sized(<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></>);
+const ImageIcon     = sized(<><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></>);
+const Tag           = sized(<><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></>);
+const Edit3         = sized(<><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></>);
+const Sun           = sized(<><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></>);
+const Moon          = sized(<><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></>);
+const Users         = sized(<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>);
+const Shield        = sized(<><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></>);
+const Calendar      = sized(<><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>);
+const Settings      = sized(<><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></>);
+const RefreshCw     = sized(<><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></>);
+const Trash         = sized(<><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></>);
+const Upload        = sized(<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>);
+
+// ── DATABASES ───────────────────────────────────────────────────────────────
+
+const TAG_COLORS = [
+  { id: "pink",   label: "Pink",   bg: "#ec4899", text: "#ffffff", soft: "#fce7f3" },
+  { id: "yellow", label: "Yellow", bg: "#facc15", text: "#1c1917", soft: "#fef9c3" },
+  { id: "blue",   label: "Blue",   bg: "#3b82f6", text: "#ffffff", soft: "#dbeafe" },
+  { id: "white",  label: "White",  bg: "#ffffff", text: "#1c1917", soft: "#f5f5f4" },
+  { id: "green",  label: "Green",  bg: "#10b981", text: "#ffffff", soft: "#d1fae5" },
+  { id: "orange", label: "Orange", bg: "#f97316", text: "#ffffff", soft: "#ffedd5" },
+  { id: "purple", label: "Purple", bg: "#a855f7", text: "#ffffff", soft: "#f3e8ff" },
+  { id: "red",    label: "Red",    bg: "#ef4444", text: "#ffffff", soft: "#fee2e2" },
+];
+const colorOf = (id) => TAG_COLORS.find(c => c.id === id) || TAG_COLORS[3];
+
+const CAR_COLORS = [
+  { name: "Black",      hex: "#0a0a0a" },
+  { name: "White",      hex: "#f8fafc" },
+  { name: "Silver",     hex: "#cbd5e1" },
+  { name: "Gray",       hex: "#64748b" },
+  { name: "Dark Gray",  hex: "#334155" },
+  { name: "Red",        hex: "#dc2626" },
+  { name: "Dark Red",   hex: "#7f1d1d" },
+  { name: "Blue",       hex: "#2563eb" },
+  { name: "Navy",       hex: "#1e3a8a" },
+  { name: "Light Blue", hex: "#7dd3fc" },
+  { name: "Green",      hex: "#16a34a" },
+  { name: "Dark Green", hex: "#14532d" },
+  { name: "Yellow",     hex: "#eab308" },
+  { name: "Orange",     hex: "#ea580c" },
+  { name: "Brown",      hex: "#78350f" },
+  { name: "Beige",      hex: "#d6d3d1" },
+  { name: "Gold",       hex: "#ca8a04" },
+  { name: "Purple",     hex: "#9333ea" },
+];
+
+// Comprehensive brand list — mainstream, luxury, exotic, EV
+const CAR_BRANDS = [
+  "Acura","Alfa Romeo","Aston Martin","Audi","Bentley","BMW","Bugatti","Buick",
+  "Cadillac","Chevrolet","Chrysler","Dodge","Ferrari","Fiat","Ford","Genesis",
+  "GMC","Honda","Hyundai","Infiniti","Jaguar","Jeep","Kia","Lamborghini",
+  "Land Rover","Lexus","Lincoln","Lotus","Lucid","Maserati","Mazda","McLaren",
+  "Mercedes","Mini","Mitsubishi","Nissan","Pagani","Polestar","Pontiac","Porsche",
+  "Ram","Range Rover","Rivian","Rolls-Royce","Saab","Scion","Smart","Subaru",
+  "Suzuki","Tesla","Toyota","Volkswagen","Volvo",
+];
+
+// ── APP ─────────────────────────────────────────────────────────────────────
+
+function ValetKeyApp() {
+  const [cars, setCars] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [runners, setRunners] = useState(["Alex", "Marco", "Sam", "Jordan"]);
+  const [keyHolder, setKeyHolder] = useState("");
+  const [eventColor, setEventColor] = useState("yellow");
+  const [eventName, setEventName] = useState("");
+  const [supervisor, setSupervisor] = useState("");
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [theme, setTheme] = useState("light"); // light | dark
+  const [logo, setLogo] = useState(""); // dataURL for custom logo
+  const [view, setView] = useState("rack");
+  const [search, setSearch] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [showReturn, setShowReturn] = useState(null);
+  const [showRepark, setShowRepark] = useState(null);
+  const [showEdit, setShowEdit] = useState(null);
+  const [showNotes, setShowNotes] = useState(null);
+  const [showRunners, setShowRunners] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showReset, setShowReset] = useState(false);
+  const [newRunner, setNewRunner] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try { const c = await window.storage.get("cars"); if (c) setCars(JSON.parse(c.value)); } catch {}
+      try { const h = await window.storage.get("history"); if (h) setHistory(JSON.parse(h.value)); } catch {}
+      try { const r = await window.storage.get("runners"); if (r) setRunners(JSON.parse(r.value)); } catch {}
+      try { const k = await window.storage.get("keyHolder"); if (k) setKeyHolder(k.value); } catch {}
+      try { const e = await window.storage.get("eventColor"); if (e) setEventColor(e.value); } catch {}
+      try { const en = await window.storage.get("eventName"); if (en) setEventName(en.value); } catch {}
+      try { const sv = await window.storage.get("supervisor"); if (sv) setSupervisor(sv.value); } catch {}
+      try { const ed = await window.storage.get("eventDate"); if (ed) setEventDate(ed.value); } catch {}
+      try { const t = await window.storage.get("theme"); if (t) setTheme(t.value); } catch {}
+      try { const lg = await window.storage.get("logo"); if (lg) setLogo(lg.value); } catch {}
+      setLoaded(true);
+    })();
+  }, []);
+
+  useEffect(() => { if (loaded) window.storage.set("cars", JSON.stringify(cars)).catch(()=>{}); }, [cars, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("history", JSON.stringify(history)).catch(()=>{}); }, [history, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("runners", JSON.stringify(runners)).catch(()=>{}); }, [runners, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("keyHolder", keyHolder).catch(()=>{}); }, [keyHolder, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("eventColor", eventColor).catch(()=>{}); }, [eventColor, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("eventName", eventName).catch(()=>{}); }, [eventName, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("supervisor", supervisor).catch(()=>{}); }, [supervisor, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("eventDate", eventDate).catch(()=>{}); }, [eventDate, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("theme", theme).catch(()=>{}); }, [theme, loaded]);
+  useEffect(() => { if (loaded) window.storage.set("logo", logo).catch(()=>{}); }, [logo, loaded]);
+
+  const [, force] = useState(0);
+  useEffect(() => { const t = setInterval(() => force(n => n + 1), 30000); return () => clearInterval(t); }, []);
+
+  const addCar = (data) => {
+    if (data.runner) learnRunner(data.runner);
+    setCars([...cars, {
+      id: Date.now(),
+      tag: data.tag,
+      tagColor: data.tagColor,
+      color: (data.color || "").trim(),
+      colorHex: data.colorHex || null,
+      brand: (data.brand || "").trim(),
+      plate: data.nfp ? "NFP" : (data.plate || "").trim().toUpperCase(),
+      runner: data.runner || "",
+      droppedAt: Date.now(),
+      keyHolder: keyHolder || "—",
+      reparkCount: 0,
+      notes: data.notes || "",
+      photos: data.photos || [],
+    }]);
+    setShowAdd(false);
+  };
+
+  const saveNotes = (id, notes, photos) => {
+    updateCar(id, { notes, photos });
+    setShowNotes(null);
+  };
+
+  const updateCar = (id, updates) => setCars(cars.map(c => c.id === id ? { ...c, ...updates } : c));
+  const tagExists = (t, excludeId = null) => cars.some(c => c.tag === t && c.id !== excludeId);
+
+  const deleteCar = (car, isHistoryCar = false) => {
+    if (isHistoryCar) {
+      setHistory(prev => prev.filter(h => h.id !== car.id));
+    } else {
+      setCars(prev => prev.filter(c => c.id !== car.id));
+    }
+  };
+
+  const resetEverything = () => {
+    setCars([]);
+    setHistory([]);
+    setShowReset(false);
+  };
+
+  const learnRunner = (name) => {
+    const n = (name || "").trim();
+    if (!n || n === "—") return;
+    if (!runners.some(r => r.toLowerCase() === n.toLowerCase())) {
+      setRunners(prev => [...prev, n]);
+    }
+  };
+
+  const returnCar = (car, returnedBy) => {
+    learnRunner(returnedBy);
+    setHistory([{ ...car, returnedAt: Date.now(), returnedBy, durationMs: Date.now() - car.droppedAt }, ...history]);
+    setCars(cars.filter(c => c.id !== car.id));
+    setShowReturn(null);
+  };
+
+  const reparkCar = (car, reparkedBy) => {
+    learnRunner(reparkedBy);
+    updateCar(car.id, {
+      status: "parking",
+      reparkCount: (car.reparkCount || 0) + 1,
+      lastReparkAt: Date.now(),
+      lastReparkBy: reparkedBy,
+    });
+    setShowRepark(null);
+  };
+
+  const moveToRack = (car) => {
+    // When a parking car comes back to the rack (key holder receives it again)
+    updateCar(car.id, { status: "rack", returnedToRackAt: Date.now() });
+  };
+
+  const undoReturn = (car) => {
+    // Wrong tag was called - put it back on the rack
+    const { returnedAt, returnedBy, durationMs, ...rest } = car;
+    setCars(prev => [...prev, { ...rest, status: "rack", returnedToRackAt: Date.now() }]);
+    setHistory(prev => prev.filter(h => h.id !== car.id));
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let list;
+    if (view === "rack") list = cars.filter(c => c.status !== "parking");
+    else if (view === "parking") list = cars.filter(c => c.status === "parking");
+    else list = history;
+
+    const matching = !q ? list : list.filter(c =>
+      String(c.tag).toLowerCase().includes(q) ||
+      (c.color || "").toLowerCase().includes(q) ||
+      (c.brand || "").toLowerCase().includes(q) ||
+      (c.plate || "").toLowerCase().includes(q) ||
+      (c.runner || "").toLowerCase().includes(q) ||
+      (c.notes || "").toLowerCase().includes(q) ||
+      (c.returnedBy && c.returnedBy.toLowerCase().includes(q))
+    );
+    if (view !== "history") return [...matching].sort((a, b) => Number(a.tag) - Number(b.tag));
+    return matching;
+  }, [cars, history, search, view]);
+
+  const rackCount = cars.filter(c => c.status !== "parking").length;
+  const parkingCount = cars.filter(c => c.status === "parking").length;
+
+  const isDark = theme === "dark";
+  const totalCount = rackCount + parkingCount;
+  const grandTotal = totalCount + history.length;
+
+  return (
+    <div className={`min-h-screen ${isDark ? "text-slate-100" : "text-slate-900"}`} style={{
+      fontFamily: "'Plus Jakarta Sans', -apple-system, system-ui, sans-serif",
+      background: isDark
+        ? "radial-gradient(ellipse at top, #1e1b4b 0%, #0f172a 50%, #020617 100%)"
+        : "linear-gradient(180deg, #faf5ff 0%, #f0f9ff 50%, #fef3c7 100%)",
+    }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap');
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        @keyframes slideUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+        @keyframes shimmer {
+          0% { background-position: -200% center; }
+          100% { background-position: 200% center; }
+        }
+        @keyframes pulse-ring {
+          0% { transform: scale(0.95); opacity: 0.8; }
+          70% { transform: scale(1.1); opacity: 0; }
+          100% { transform: scale(0.95); opacity: 0; }
+        }
+        @keyframes count-pop {
+          0% { transform: scale(1); }
+          50% { transform: scale(1.15); }
+          100% { transform: scale(1); }
+        }
+        .slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        .float { animation: float 3s ease-in-out infinite; }
+        .count-pop { animation: count-pop 0.4s ease-out; }
+        .shimmer-text {
+          background: linear-gradient(90deg, #f59e0b, #fbbf24, #f59e0b, #fbbf24, #f59e0b);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          background-clip: text;
+          -webkit-text-fill-color: transparent;
+          animation: shimmer 3s linear infinite;
+        }
+        .glossy {
+          background: ${isDark
+            ? "linear-gradient(145deg, rgba(30,41,59,0.85) 0%, rgba(15,23,42,0.75) 100%)"
+            : "linear-gradient(145deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.82) 100%)"};
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border: 1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.6)"};
+        }
+        .tag-3d {
+          box-shadow: 
+            inset 0 1px 0 rgba(255,255,255,0.4),
+            inset 0 -2px 4px rgba(0,0,0,0.15),
+            0 2px 4px rgba(0,0,0,0.1),
+            0 4px 12px rgba(0,0,0,0.08);
+        }
+        .key-3d {
+          background: linear-gradient(145deg, #fde68a 0%, #f59e0b 100%);
+          box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.6),
+            inset 0 -2px 4px rgba(180,83,9,0.4),
+            0 4px 16px rgba(245,158,11,0.5),
+            0 0 24px rgba(245,158,11,0.3);
+        }
+        .btn-3d {
+          box-shadow:
+            inset 0 1px 0 rgba(255,255,255,0.2),
+            inset 0 -2px 0 rgba(0,0,0,0.15),
+            0 2px 6px rgba(0,0,0,0.12);
+          transition: all 0.12s;
+        }
+        .btn-3d:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.1), inset 0 -1px 0 rgba(0,0,0,0.1), 0 1px 3px rgba(0,0,0,0.1); }
+        .card-3d {
+          box-shadow: ${isDark
+            ? "0 1px 0 rgba(255,255,255,0.08) inset, 0 1px 2px rgba(0,0,0,0.3), 0 4px 16px rgba(0,0,0,0.3), 0 8px 32px rgba(0,0,0,0.2)"
+            : "0 1px 0 rgba(255,255,255,0.6) inset, 0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(99,102,241,0.06), 0 8px 32px rgba(99,102,241,0.04)"};
+        }
+        .stat-card {
+          position: relative;
+          overflow: hidden;
+        }
+        .stat-card::before {
+          content: '';
+          position: absolute;
+          top: -50%; left: -50%;
+          width: 200%; height: 200%;
+          background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 50%);
+          pointer-events: none;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 999px; }
+        input, textarea { color-scheme: ${isDark ? "dark" : "light"}; }
+      `}</style>
+
+      {/* HEADER ─────────────────────────────────────────── */}
+      <header className="sticky top-0 z-20" style={{
+        background: isDark
+          ? "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%)"
+          : "linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4c1d95 100%)",
+        borderBottom: "1px solid rgba(255,255,255,0.1)",
+      }}>
+        <div className="px-3 py-2.5 flex items-center justify-between text-white">
+          <button
+            onClick={() => setShowSettings(true)}
+            className="flex items-center gap-2 hover:opacity-90 transition-opacity"
+          >
+            {/* Logo - custom or default mark */}
+            <div className="relative">
+              {logo ? (
+                <img src={logo} alt="Logo" className="w-10 h-10 rounded-lg object-cover tag-3d" />
+              ) : (
+                <div className="flex rounded-lg overflow-hidden tag-3d">
+                  <div className="w-6 h-9 bg-slate-900 grid place-items-center">
+                    <div className="w-4 h-4 rounded-full bg-white grid place-items-center">
+                      <span className="text-slate-900 font-black text-[10px] leading-none">S</span>
+                    </div>
+                  </div>
+                  <div className="w-6 h-9 grid place-items-center" style={{ background: "#c4b5fd" }}>
+                    <User className="w-3.5 h-3.5 text-slate-900" strokeWidth={2.8} />
+                  </div>
+                </div>
+              )}
+              <Sparkles className="w-3 h-3 absolute -top-1 -right-1 text-amber-300 float" strokeWidth={2.5} />
+            </div>
+            <div className="text-left">
+              <div className="text-sm font-extrabold leading-tight tracking-tight shimmer-text">SOIREE VALET</div>
+              <div className="mono text-[9px] tracking-[0.25em] text-amber-300/80 leading-none mt-0.5 truncate max-w-[160px]">
+                {eventName ? eventName.toUpperCase() : "KEY LOG"}
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setTheme(isDark ? "light" : "dark")}
+              className="text-[11px] mono font-semibold px-2 py-1.5 rounded-lg btn-3d"
+              style={{ background: "rgba(255,255,255,0.12)", color: "white", border: "1px solid rgba(255,255,255,0.15)" }}
+              title={isDark ? "Light mode" : "Dark mode"}
+            >
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              onClick={() => setShowExport(true)}
+              className="text-[11px] mono font-semibold px-2 py-1.5 rounded-lg btn-3d"
+              style={{ background: "rgba(255,255,255,0.12)", color: "white", border: "1px solid rgba(255,255,255,0.15)" }}
+              title="Export report"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setShowRunners(true)}
+              className="text-[11px] mono font-semibold px-2 py-1.5 rounded-lg btn-3d flex items-center gap-1"
+              style={{ background: "rgba(255,255,255,0.12)", color: "white", border: "1px solid rgba(255,255,255,0.15)" }}
+              title="Team"
+            >
+              <Users className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Event meta strip */}
+        {(supervisor || eventDate) && (
+          <div className="px-3 pb-1.5 flex items-center gap-3 text-[10px] mono text-white/70">
+            {supervisor && (
+              <span className="flex items-center gap-1">
+                <Shield className="w-3 h-3" />
+                Sup: <span className="text-amber-300 font-bold">{supervisor}</span>
+              </span>
+            )}
+            {eventDate && (
+              <span className="flex items-center gap-1">
+                <Calendar className="w-3 h-3" />
+                {new Date(eventDate + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+              </span>
+            )}
+            {keyHolder && (
+              <span className="flex items-center gap-1 ml-auto">
+                <KeyRound className="w-3 h-3" />
+                <span className="text-amber-300 font-bold">{keyHolder}</span>
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div className="flex px-3 pb-2 gap-1">
+          {[
+            { id: "rack", label: "On Rack", count: rackCount, icon: KeyRound },
+            { id: "parking", label: "Repark", count: parkingCount, icon: RotateCw },
+            { id: "history", label: "Returned", count: history.length, icon: History },
+          ].map(t => (
+            <button
+              key={t.id}
+              onClick={() => setView(t.id)}
+              className={`flex-1 py-1.5 text-[10px] mono font-bold tracking-wider rounded-lg flex items-center justify-center gap-1 transition-all ${
+                view === t.id
+                  ? "bg-white text-indigo-950 shadow-lg"
+                  : "text-white/60 hover:text-white/90 border border-white/10"
+              }`}
+            >
+              <t.icon className="w-3 h-3" />
+              {t.label}
+              <span className={`px-1.5 py-0 rounded-md text-[9px] ${view === t.id ? "bg-indigo-950 text-amber-300" : "bg-white/15"}`}>
+                {t.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Search + Parking Lot color */}
+        <div className="px-3 pb-2.5 space-y-1.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search tag, plate, color, brand..."
+              className="w-full glossy border border-white/40 rounded-lg pl-8 pr-3 py-1.5 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-300"
+              style={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            <span className="mono text-[9px] tracking-widest text-white/70 font-bold shrink-0">PARKING LOT</span>
+            {TAG_COLORS.map(c => (
+              <button
+                key={c.id}
+                onClick={() => setEventColor(c.id)}
+                className={`shrink-0 w-6 h-6 rounded-md tag-3d transition-transform ${
+                  eventColor === c.id ? "ring-2 ring-amber-300 scale-110" : ""
+                }`}
+                style={{ background: c.bg }}
+                title={c.label}
+              />
+            ))}
+          </div>
+        </div>
+      </header>
+
+      {/* STATS GRID ─────────────────────────────────────── */}
+      <div className="px-3 pt-3 max-w-3xl mx-auto">
+        <div className="grid grid-cols-4 gap-1.5">
+          <StatCard label="On Rack" value={rackCount} color="#10b981" icon={KeyRound} isDark={isDark} />
+          <StatCard label="Repark" value={parkingCount} color="#f59e0b" icon={RotateCw} isDark={isDark} />
+          <StatCard label="Returned" value={history.length} color="#3b82f6" icon={CheckCircle2} isDark={isDark} />
+          <StatCard label="Total" value={grandTotal} color="#a855f7" icon={Sparkles} isDark={isDark} highlight />
+        </div>
+      </div>
+
+      {/* LIST ────────────────────────────────────────────────────── */}
+      <main className="px-3 py-3 pb-24 max-w-3xl mx-auto">
+        {filtered.length === 0 && (
+          <EmptyState view={view} hasSearch={!!search} />
+        )}
+
+        <div className="space-y-1.5">
+          {filtered.map(car => (
+            <CarCard
+              key={car.id || car.tag + "-" + car.returnedAt}
+              car={car}
+              isHistory={view === "history"}
+              isParking={view === "parking"}
+              isDark={isDark}
+              onReturn={() => setShowReturn(car)}
+              onRepark={() => setShowRepark(car)}
+              onEdit={() => setShowEdit(car)}
+              onNotes={() => setShowNotes(car)}
+              onReceive={() => moveToRack(car)}
+              onUndoReturn={() => undoReturn(car)}
+              onDelete={() => {
+                if (confirm(`Delete TAG ${car.tag}? This can't be undone.`)) {
+                  deleteCar(car, view === "history");
+                }
+              }}
+            />
+          ))}
+        </div>
+      </main>
+
+      {/* FAB */}
+      {view === "rack" && (
+        <button
+          onClick={() => setShowAdd(true)}
+          className="fixed bottom-5 right-5 w-14 h-14 rounded-2xl key-3d grid place-items-center hover:scale-105 active:scale-95 transition-transform z-10 text-slate-900"
+        >
+          <Plus className="w-6 h-6" strokeWidth={3} />
+        </button>
+      )}
+
+      {/* MODALS */}
+      {showAdd && (
+        <AddCarModal
+          eventColor={eventColor}
+          runners={runners}
+          onAdd={addCar}
+          onClose={() => setShowAdd(false)}
+          keyHolder={keyHolder}
+          tagExists={tagExists}
+        />
+      )}
+      {showReturn && (
+        <ReturnModal
+          car={showReturn}
+          keyHolder={keyHolder}
+          runners={runners}
+          onReturn={returnCar}
+          onClose={() => setShowReturn(null)}
+        />
+      )}
+      {showRepark && (
+        <ReparkModal
+          car={showRepark}
+          keyHolder={keyHolder}
+          runners={runners}
+          onRepark={reparkCar}
+          onClose={() => setShowRepark(null)}
+        />
+      )}
+      {showEdit && (
+        <EditCarModal
+          car={showEdit}
+          runners={runners}
+          onSave={(updates) => { updateCar(showEdit.id, updates); setShowEdit(null); }}
+          tagExists={tagExists}
+          onClose={() => setShowEdit(null)}
+        />
+      )}
+      {showNotes && (
+        <NotesModal
+          car={showNotes}
+          onSave={saveNotes}
+          onClose={() => setShowNotes(null)}
+        />
+      )}
+      {showExport && (
+        <ExportModal
+          cars={cars}
+          history={history}
+          keyHolder={keyHolder}
+          eventName={eventName}
+          supervisor={supervisor}
+          eventDate={eventDate}
+          logo={logo}
+          onClose={() => setShowExport(false)}
+        />
+      )}
+      {showSettings && (
+        <SettingsModal
+          eventName={eventName} setEventName={setEventName}
+          supervisor={supervisor} setSupervisor={setSupervisor}
+          eventDate={eventDate} setEventDate={setEventDate}
+          keyHolder={keyHolder} setKeyHolder={setKeyHolder}
+          logo={logo} setLogo={setLogo}
+          theme={theme} setTheme={setTheme}
+          onReset={() => { setShowSettings(false); setShowReset(true); }}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+      {showReset && (
+        <ResetModal
+          rackCount={rackCount}
+          parkingCount={parkingCount}
+          historyCount={history.length}
+          onConfirm={resetEverything}
+          onClose={() => setShowReset(false)}
+        />
+      )}
+      {showRunners && (
+        <RunnersModal
+          runners={runners}
+          setRunners={setRunners}
+          keyHolder={keyHolder}
+          setKeyHolder={setKeyHolder}
+          onClose={() => setShowRunners(false)}
+          newRunner={newRunner}
+          setNewRunner={setNewRunner}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── EMPTY STATE ─────────────────────────────────────────────────────────────
+
+function EmptyState({ view, hasSearch }) {
+  const labels = {
+    rack: "RACK IS EMPTY",
+    parking: "NOTHING BEING REPARKED",
+    history: "NO RETURNS YET",
+  };
+  return (
+    <div className="text-center py-16 fade-in">
+      <div className="inline-block relative float mb-3">
+        <div className="w-20 h-20 rounded-3xl key-3d grid place-items-center">
+          <KeyRound className="w-9 h-9 text-amber-900" strokeWidth={2.5} />
+        </div>
+        <Sparkles className="w-4 h-4 absolute -top-1 -right-1 text-amber-500" strokeWidth={2.5} />
+      </div>
+      <div className="mono text-[11px] tracking-widest text-slate-500 font-bold">
+        {labels[view] || ""}
+      </div>
+      {view === "rack" && !hasSearch && (
+        <div className="text-xs mt-1.5 text-slate-400">Tap the key button to log a drop-off</div>
+      )}
+    </div>
+  );
+}
+
+// ── CAR CARD ────────────────────────────────────────────────────────────────
+
+function CarCard({ car, isHistory, isParking, isDark, onReturn, onRepark, onEdit, onNotes, onReceive, onUndoReturn, onDelete }) {
+  const elapsed = isHistory ? car.durationMs : Date.now() - car.droppedAt;
+  const mins = Math.floor(elapsed / 60000);
+  const hrs = Math.floor(mins / 60);
+  const timeStr = hrs > 0 ? `${hrs}h${mins % 60}m` : `${mins}m`;
+  const isLong = !isHistory && mins > 180;
+  const tc = colorOf(car.tagColor);
+  const hasBorder = car.tagColor === "white";
+  const isIncomplete = !isHistory && (!car.color || !car.brand || !car.plate || !car.runner);
+  const carLabel = [car.color, car.brand].filter(Boolean).join(" ");
+  const hasNotes = car.notes && car.notes.trim().length > 0;
+  const photoCount = (car.photos || []).length;
+  const hasFlag = hasNotes || photoCount > 0;
+
+  return (
+    <div className={`slide-up glossy card-3d rounded-xl overflow-hidden relative ${
+      isParking ? "ring-2 ring-amber-400" :
+      isLong ? "ring-2 ring-red-400" :
+      hasFlag ? "ring-1 ring-amber-300" : ""
+    }`}>
+      {/* TOP ROW: LEDGER (tag) | actions */}
+      <div className={`flex items-stretch border-b ${isDark ? "border-slate-700/40" : "border-slate-100"}`}>
+        {/* Tag - "ledger" */}
+        <button
+          onClick={!isHistory ? onEdit : undefined}
+          className={`relative px-3 py-2 grid place-items-center min-w-[76px] tag-3d ${hasBorder ? "ring-1 ring-inset ring-slate-200" : ""}`}
+          style={{ background: tc.bg, color: tc.text }}
+          disabled={isHistory}
+        >
+          <div className="text-center">
+            <div className="mono text-[8px] tracking-[0.2em] opacity-70 leading-none mb-0.5 font-bold">TAG</div>
+            <div className="mono text-lg font-extrabold leading-none tracking-tight">{car.tag}</div>
+          </div>
+        </button>
+
+        {isParking && (
+          <>
+            <button
+              onClick={onReceive}
+              className="flex-1 btn-3d text-[11px] mono font-extrabold flex items-center justify-center gap-1.5 border-l border-slate-200"
+              style={{ background: "linear-gradient(180deg, #d1fae5, #6ee7b7)", color: "#065f46" }}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              BACK ON RACK
+            </button>
+            <button
+              onClick={onReturn}
+              className="flex-1 btn-3d text-[11px] mono font-extrabold flex items-center justify-center gap-1.5 text-white border-l border-slate-200"
+              style={{ background: "linear-gradient(180deg, #1e293b, #0f172a)" }}
+              title="Customer is asking for it now"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              RETURN
+            </button>
+          </>
+        )}
+
+        {!isHistory && !isParking && (
+          <>
+            <button
+              onClick={onReturn}
+              className="flex-1 btn-3d text-[11px] mono font-extrabold flex items-center justify-center gap-1.5 text-white border-l border-slate-200"
+              style={{ background: "linear-gradient(180deg, #1e293b, #0f172a)" }}
+            >
+              <Radio className="w-3.5 h-3.5" />
+              RETURN
+            </button>
+            <button
+              onClick={onRepark}
+              className="flex-1 btn-3d text-[11px] mono font-extrabold flex items-center justify-center gap-1.5 border-l border-slate-200"
+              style={{ background: "linear-gradient(180deg, #fde68a, #f59e0b)", color: "#78350f" }}
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              REPARK
+            </button>
+          </>
+        )}
+
+        {isHistory && (
+          <button
+            onClick={onUndoReturn}
+            className="flex-1 btn-3d text-[11px] mono font-extrabold flex items-center justify-center gap-1.5 border-l border-slate-200"
+            style={{ background: "linear-gradient(180deg, #d1fae5, #6ee7b7)", color: "#065f46" }}
+            title="Wrong tag was called — put it back on the rack"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            BACK ON RACK
+          </button>
+        )}
+      </div>
+
+      {/* BOTTOM: car details */}
+      <div className="flex items-center">
+        <button
+          onClick={!isHistory ? onEdit : undefined}
+          className="flex-1 px-2 py-1.5 min-w-0 text-left flex items-center gap-2"
+          disabled={isHistory}
+        >
+          {/* Car silhouette */}
+          {(car.brand || car.colorHex) && (
+            <CarSilhouette brand={car.brand} color={car.colorHex || "#64748b"} size={28} />
+          )}
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {carLabel ? (
+                <div className={`font-bold text-sm truncate ${isDark ? "text-white" : "text-slate-900"}`}>{carLabel}</div>
+              ) : (
+                <div className="text-[11px] text-amber-500 italic">Tap to add details</div>
+              )}
+              {car.plate && (
+                <span className={`mono text-[10px] shrink-0 font-semibold ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                  {car.plate === "NFP" ? "NFP" : `···${car.plate}`}
+                </span>
+              )}
+            </div>
+
+            <div className={`flex items-center gap-2 text-[10px] mt-0.5 flex-wrap ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+              {car.runner && (
+                <span className="flex items-center gap-0.5">
+                  <User className="w-2.5 h-2.5" />
+                  <span className="mono font-semibold">{car.runner}</span>
+                </span>
+              )}
+              <span className={`flex items-center gap-0.5 ${isLong ? "text-red-600 font-bold" : ""}`}>
+                <Clock className="w-2.5 h-2.5" />
+                <span className="mono">{timeStr}</span>
+              </span>
+              {car.reparkCount > 0 && (
+                <span className="flex items-center gap-0.5 text-blue-700 font-semibold">
+                  <RotateCw className="w-2.5 h-2.5" />
+                  <span className="mono">×{car.reparkCount}</span>
+                </span>
+              )}
+              {isParking && car.lastReparkBy && car.lastReparkBy !== "—" && (
+                <span className="flex items-center gap-0.5 text-amber-700 font-bold">
+                  <RotateCw className="w-2.5 h-2.5" />
+                  <span className="mono">with {car.lastReparkBy}</span>
+                </span>
+              )}
+              {isIncomplete && (
+                <span className="text-amber-700 font-bold flex items-center gap-0.5">
+                  <AlertCircle className="w-2.5 h-2.5" />
+                  add details
+                </span>
+              )}
+              {isHistory && (
+                <span className="flex items-center gap-0.5 text-emerald-700 font-semibold">
+                  <span className="mono">→ {car.returnedBy}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        </button>
+
+        {/* Notes / Photos button (always visible) */}
+        <button
+          onClick={onNotes}
+          className={`shrink-0 px-2 py-2 border-l ${isDark ? "border-slate-700" : "border-slate-100"} btn-3d flex flex-col items-center gap-0.5 ${
+            hasFlag ? (isDark ? "bg-amber-900/30" : "bg-amber-50") : (isDark ? "bg-slate-800/30" : "bg-slate-50")
+          }`}
+          title="Notes & photos"
+        >
+          <div className="relative">
+            <MessageSquare className={`w-4 h-4 ${hasFlag ? "text-amber-500" : (isDark ? "text-slate-400" : "text-slate-400")}`} strokeWidth={2.2} />
+            {hasFlag && (
+              <span className="absolute -top-1 -right-1 w-1.5 h-1.5 bg-red-500 rounded-full" />
+            )}
+          </div>
+          {photoCount > 0 && (
+            <div className="flex items-center gap-0.5 text-[8px] mono font-bold text-amber-500">
+              <Camera className="w-2 h-2" />
+              {photoCount}
+            </div>
+          )}
+        </button>
+
+        {/* Delete button */}
+        <button
+          onClick={onDelete}
+          className={`shrink-0 px-2 py-2 border-l ${isDark ? "border-slate-700 bg-red-950/30 hover:bg-red-900/40" : "border-slate-100 bg-red-50 hover:bg-red-100"} btn-3d`}
+          title="Delete this car"
+        >
+          <Trash2 className="w-3.5 h-3.5 text-red-500" strokeWidth={2.2} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── CAR FORM (shared between Add and Edit) ──────────────────────────────────
+
+function CarForm({ tag, setTag, tagColor, setTagColor, color, setColor, colorHex, setColorHex,
+                   brand, setBrand, plate, setPlate, nfp, setNfp, runner, setRunner,
+                   runners, duplicate, tagRequired = true, autoFocusTag = false }) {
+  const tagRef = useRef(null);
+  useEffect(() => { if (autoFocusTag) setTimeout(() => tagRef.current?.focus(), 50); }, [autoFocusTag]);
+  const tc = colorOf(tagColor);
+
+  return (
+    <>
+      {/* TAG — the star */}
+      <Section label="Tag #" required={tagRequired} accent={tc.bg}>
+        <div className="rounded-xl p-2.5 tag-3d" style={{ background: tc.soft, border: `2px solid ${tc.bg}` }}>
+          <input
+            ref={tagRef}
+            value={tag}
+            onChange={e => setTag(e.target.value.replace(/\D/g, "").slice(0, 5))}
+            placeholder="00000"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            className="w-full bg-white rounded-lg px-2 py-2 mono text-center text-2xl tracking-[0.3em] font-extrabold focus:outline-none focus:ring-2 focus:ring-amber-300"
+            style={{ border: `2px solid ${tc.bg}`, color: "#0f172a" }}
+          />
+          <div className="flex items-center justify-between mt-2 gap-2">
+            <div className="mono text-[9px] tracking-widest font-bold text-slate-700">
+              {tc.label.toUpperCase()} TAG
+            </div>
+            <div className="flex gap-1">
+              {TAG_COLORS.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setTagColor(c.id)}
+                  className={`w-5 h-5 rounded-md tag-3d transition-transform ${
+                    tagColor === c.id ? "ring-2 ring-slate-900 scale-110" : ""
+                  }`}
+                  style={{ background: c.bg }}
+                  aria-label={c.label}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+        {duplicate && (
+          <div className="text-[11px] text-red-600 mt-1.5 flex items-center gap-1 font-semibold">
+            <AlertCircle className="w-3 h-3" />
+            Tag {tag} is already on the rack
+          </div>
+        )}
+      </Section>
+
+      <div className="pt-2 mt-1">
+        <div className="mono text-[9px] tracking-widest text-slate-400 font-bold mb-2 flex items-center gap-1">
+          <Sparkles className="w-2.5 h-2.5" />
+          OPTIONAL — fill now or later
+        </div>
+
+        {/* Runner */}
+        <Section label="Runner">
+          <div className="flex flex-wrap gap-1">
+            {runners.map(r => (
+              <button
+                key={r}
+                onClick={() => setRunner(runner === r ? "" : r)}
+                className={`px-2.5 py-1 text-xs rounded-lg mono font-bold btn-3d ${
+                  runner === r
+                    ? "text-amber-300"
+                    : "text-slate-700 bg-white"
+                }`}
+                style={runner === r ? { background: "linear-gradient(180deg, #1e293b, #0f172a)" } : {}}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        {/* Color */}
+        <Section label="Color">
+          <div className="grid grid-cols-6 gap-1.5">
+            {CAR_COLORS.map(c => (
+              <button
+                key={c.name}
+                onClick={() => { setColor(c.name); setColorHex(c.hex); }}
+                className={`relative aspect-square rounded-lg tag-3d transition-transform ${
+                  color === c.name ? "ring-2 ring-amber-400 scale-110" : ""
+                } ${c.hex === "#f8fafc" ? "ring-1 ring-slate-200" : ""}`}
+                style={{ background: c.hex }}
+                title={c.name}
+              >
+                {color === c.name && (
+                  <CheckCircle2 className="w-3 h-3 absolute top-0.5 right-0.5" style={{ color: c.hex === "#0a0a0a" || c.hex === "#1e3a8a" || c.hex === "#14532d" || c.hex === "#7f1d1d" || c.hex === "#78350f" ? "white" : "black" }} />
+                )}
+              </button>
+            ))}
+          </div>
+          {color && (
+            <div className="mono text-[10px] mt-1 text-slate-600 font-semibold">{color}</div>
+          )}
+        </Section>
+
+        {/* Brand */}
+        <Section label="Brand">
+          <input
+            value={brand}
+            onChange={e => setBrand(e.target.value)}
+            placeholder="Type to search..."
+            className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+            autoCapitalize="words"
+            list="brands-list"
+          />
+          <datalist id="brands-list">
+            {CAR_BRANDS.map(b => <option key={b} value={b} />)}
+          </datalist>
+          <BrandChips brand={brand} setBrand={setBrand} />
+        </Section>
+
+        {/* Plate */}
+        <Section label="Last 3 of plate">
+          <div className="flex gap-1.5">
+            <input
+              value={plate}
+              onChange={e => setPlate(e.target.value.toUpperCase().slice(0, 3))}
+              disabled={nfp}
+              placeholder="ABC"
+              className="flex-1 mono text-center text-lg tracking-[0.25em] font-bold border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-300 disabled:bg-slate-100 disabled:text-slate-400"
+              maxLength={3}
+            />
+            <button
+              onClick={() => { setNfp(!nfp); if (!nfp) setPlate(""); }}
+              className={`mono text-[10px] font-extrabold px-2.5 rounded-lg btn-3d ${
+                nfp ? "text-amber-300" : "text-slate-700 bg-white"
+              }`}
+              style={nfp ? { background: "linear-gradient(180deg, #1e293b, #0f172a)" } : {}}
+            >
+              NFP
+            </button>
+          </div>
+        </Section>
+      </div>
+    </>
+  );
+}
+
+function BrandChips({ brand, setBrand }) {
+  const q = brand.trim().toLowerCase();
+  const shown = q
+    ? CAR_BRANDS.filter(b => b.toLowerCase().startsWith(q) && b.toLowerCase() !== q).slice(0, 6)
+    : ["Toyota", "Honda", "BMW", "Mercedes", "Tesla", "Ford"];
+  if (shown.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-1.5">
+      {shown.map(b => (
+        <button
+          key={b}
+          onClick={() => setBrand(b)}
+          className="text-[10px] px-2 py-0.5 bg-white hover:bg-amber-50 border border-slate-200 rounded-md text-slate-600 font-semibold"
+        >
+          {b}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── NAME AUTOCOMPLETE ───────────────────────────────────────────────────────
+
+function NameAutocomplete({ value, onChange, runners, placeholder, autoFocus }) {
+  const [open, setOpen] = useState(false);
+  const q = value.trim().toLowerCase();
+  const matches = q
+    ? runners.filter(r => r.toLowerCase().includes(q) && r.toLowerCase() !== q).slice(0, 5)
+    : runners.slice(0, 6);
+
+  return (
+    <div className="relative">
+      <input
+        value={value}
+        onChange={e => { onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        placeholder={placeholder}
+        className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+        autoFocus={autoFocus}
+        autoComplete="off"
+      />
+      {open && matches.length > 0 && (
+        <div className="absolute top-full left-0 right-0 mt-1 glossy border border-slate-300 rounded-lg shadow-lg max-h-48 overflow-y-auto z-10">
+          {matches.map(r => (
+            <button
+              key={r}
+              onMouseDown={(e) => { e.preventDefault(); onChange(r); setOpen(false); }}
+              className="w-full text-left px-2.5 py-2 text-sm hover:bg-amber-50 border-b border-slate-100 last:border-b-0 font-semibold text-slate-800 flex items-center gap-1.5"
+            >
+              <User className="w-3 h-3 text-slate-400" />
+              {r}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── CAR SILHOUETTE (vector) ─────────────────────────────────────────────────
+
+function CarSilhouette({ brand, color, size = 32 }) {
+  // Detect body type from brand. Most brands default to sedan unless clearly SUV/sport/truck.
+  const b = (brand || "").toLowerCase();
+  let type = "sedan";
+  if (/(jeep|range rover|land rover|rivian|bronco|wrangler|tahoe|suburban|escalade|navigator)/i.test(brand)) type = "suv";
+  else if (/(ferrari|lamborghini|mclaren|pagani|bugatti|aston martin|lotus|porsche)/i.test(brand)) type = "sport";
+  else if (/(ram|silverado|tundra|f-150|f150|ranger|tacoma|titan|sierra|gladiator)/i.test(brand)) type = "truck";
+  // Tesla, BMW, Mercedes etc are sedans by default — most common case
+  // Could be smarter but this works for the visual
+
+  const c = color || "#64748b";
+  const dark = shade(c, -0.35);
+  const light = shade(c, 0.18);
+
+  const paths = {
+    sedan: (
+      <>
+        {/* Body */}
+        <path d="M 8 38 L 12 26 Q 14 22 18 22 L 30 18 Q 36 16 42 16 L 54 18 Q 60 20 64 24 L 70 26 L 72 30 L 72 38 Z" fill={`url(#carBody-${c})`} stroke={dark} strokeWidth="1.5" strokeLinejoin="round" />
+        {/* Windows */}
+        <path d="M 22 25 L 26 19 L 50 19 L 56 25 Z" fill="#1e293b" opacity="0.7" />
+        <line x1="39" y1="19" x2="39" y2="25" stroke={dark} strokeWidth="0.8" />
+        {/* Wheel arches */}
+        <circle cx="22" cy="38" r="6" fill={dark} />
+        <circle cx="58" cy="38" r="6" fill={dark} />
+        <circle cx="22" cy="38" r="4" fill="#0f172a" />
+        <circle cx="58" cy="38" r="4" fill="#0f172a" />
+        <circle cx="22" cy="38" r="1.5" fill="#94a3b8" />
+        <circle cx="58" cy="38" r="1.5" fill="#94a3b8" />
+        {/* Headlight */}
+        <ellipse cx="70" cy="30" rx="2" ry="1.5" fill="#fef9c3" opacity="0.9" />
+      </>
+    ),
+    suv: (
+      <>
+        <path d="M 8 38 L 10 22 Q 12 16 18 16 L 60 16 Q 66 16 70 22 L 72 30 L 72 38 Z" fill={`url(#carBody-${c})`} stroke={dark} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M 18 24 L 20 18 L 58 18 L 62 24 Z" fill="#1e293b" opacity="0.7" />
+        <line x1="38" y1="18" x2="38" y2="24" stroke={dark} strokeWidth="0.8" />
+        <circle cx="22" cy="38" r="7" fill={dark} />
+        <circle cx="58" cy="38" r="7" fill={dark} />
+        <circle cx="22" cy="38" r="4.5" fill="#0f172a" />
+        <circle cx="58" cy="38" r="4.5" fill="#0f172a" />
+        <circle cx="22" cy="38" r="1.5" fill="#94a3b8" />
+        <circle cx="58" cy="38" r="1.5" fill="#94a3b8" />
+        <ellipse cx="70" cy="28" rx="2" ry="1.5" fill="#fef9c3" opacity="0.9" />
+      </>
+    ),
+    sport: (
+      <>
+        <path d="M 6 38 L 10 30 Q 12 26 16 24 L 30 18 Q 40 14 50 14 L 60 18 Q 68 22 72 28 L 74 34 L 74 38 Z" fill={`url(#carBody-${c})`} stroke={dark} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M 24 22 L 30 17 L 48 17 L 54 22 Z" fill="#1e293b" opacity="0.75" />
+        <circle cx="22" cy="38" r="6" fill={dark} />
+        <circle cx="58" cy="38" r="6" fill={dark} />
+        <circle cx="22" cy="38" r="4" fill="#0f172a" />
+        <circle cx="58" cy="38" r="4" fill="#0f172a" />
+        <circle cx="22" cy="38" r="1.5" fill="#94a3b8" />
+        <circle cx="58" cy="38" r="1.5" fill="#94a3b8" />
+        <ellipse cx="72" cy="32" rx="2" ry="1.5" fill="#fef9c3" opacity="0.9" />
+      </>
+    ),
+    truck: (
+      <>
+        {/* Cab */}
+        <path d="M 8 38 L 10 24 Q 12 20 16 20 L 36 20 L 40 28 L 72 28 L 72 38 Z" fill={`url(#carBody-${c})`} stroke={dark} strokeWidth="1.5" strokeLinejoin="round" />
+        {/* Cab window */}
+        <path d="M 16 26 L 18 21 L 34 21 L 36 26 Z" fill="#1e293b" opacity="0.7" />
+        {/* Bed lines */}
+        <line x1="42" y1="28" x2="42" y2="38" stroke={dark} strokeWidth="0.8" />
+        <circle cx="22" cy="38" r="6.5" fill={dark} />
+        <circle cx="58" cy="38" r="6.5" fill={dark} />
+        <circle cx="22" cy="38" r="4" fill="#0f172a" />
+        <circle cx="58" cy="38" r="4" fill="#0f172a" />
+        <circle cx="22" cy="38" r="1.5" fill="#94a3b8" />
+        <circle cx="58" cy="38" r="1.5" fill="#94a3b8" />
+        <ellipse cx="70" cy="30" rx="2" ry="1.5" fill="#fef9c3" opacity="0.9" />
+      </>
+    ),
+  };
+
+  return (
+    <svg width={size * 2.2} height={size} viewBox="0 0 80 48" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
+      <defs>
+        <linearGradient id={`carBody-${c}`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={light} />
+          <stop offset="50%" stopColor={c} />
+          <stop offset="100%" stopColor={dark} />
+        </linearGradient>
+      </defs>
+      {paths[type]}
+    </svg>
+  );
+}
+
+function shade(hex, amount) {
+  // amount: -1 to 1 (negative = darker, positive = lighter)
+  if (!hex || !hex.startsWith("#")) return hex;
+  const h = hex.replace("#", "");
+  const r = parseInt(h.substring(0, 2), 16);
+  const g = parseInt(h.substring(2, 4), 16);
+  const b = parseInt(h.substring(4, 6), 16);
+  const adj = (x) => Math.max(0, Math.min(255, Math.round(x + (amount > 0 ? (255 - x) * amount : x * amount))));
+  const toHex = (x) => x.toString(16).padStart(2, "0");
+  return `#${toHex(adj(r))}${toHex(adj(g))}${toHex(adj(b))}`;
+}
+
+// ── ADD MODAL ───────────────────────────────────────────────────────────────
+
+function AddCarModal({ eventColor, runners, onAdd, onClose, keyHolder, tagExists }) {
+  const [tag, setTag] = useState("");
+  const [tagColor, setTagColor] = useState(eventColor);
+  const [color, setColor] = useState("");
+  const [colorHex, setColorHex] = useState(null);
+  const [brand, setBrand] = useState("");
+  const [plate, setPlate] = useState("");
+  const [nfp, setNfp] = useState(false);
+  const [runner, setRunner] = useState("");
+
+  const duplicate = tag.length === 5 && tagExists(tag);
+  const valid = tag.length === 5 && !duplicate;
+  const tc = colorOf(tagColor);
+
+  return (
+    <Modal onClose={onClose} title="LOG DROP-OFF">
+      {!keyHolder && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 text-[11px] px-2.5 py-1.5 rounded-lg mb-2 flex items-start gap-1.5">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>Set your name as key holder (top right) so this is logged under you.</span>
+        </div>
+      )}
+
+      <CarForm
+        tag={tag} setTag={setTag}
+        tagColor={tagColor} setTagColor={setTagColor}
+        color={color} setColor={setColor}
+        colorHex={colorHex} setColorHex={setColorHex}
+        brand={brand} setBrand={setBrand}
+        plate={plate} setPlate={setPlate}
+        nfp={nfp} setNfp={setNfp}
+        runner={runner} setRunner={setRunner}
+        runners={runners}
+        duplicate={duplicate}
+        autoFocusTag
+      />
+
+      <button
+        onClick={() => onAdd({ tag, tagColor, color, colorHex, brand, plate, nfp, runner })}
+        disabled={!valid}
+        className="w-full mt-3 disabled:bg-slate-200 disabled:text-slate-400 text-slate-900 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d"
+        style={valid ? { background: `linear-gradient(180deg, ${tc.bg}, ${tc.bg}cc)`, color: tc.text } : {}}
+      >
+        ADD TO RACK {tag.length === 5 ? `· ${tag}` : ""}
+      </button>
+    </Modal>
+  );
+}
+
+// ── EDIT MODAL ──────────────────────────────────────────────────────────────
+
+function EditCarModal({ car, runners, onSave, onClose, tagExists }) {
+  const [tag, setTag] = useState(car.tag || "");
+  const [tagColor, setTagColor] = useState(car.tagColor || "yellow");
+  const [color, setColor] = useState(car.color || "");
+  const [colorHex, setColorHex] = useState(car.colorHex || null);
+  const [brand, setBrand] = useState(car.brand || "");
+  const [plate, setPlate] = useState(car.plate === "NFP" ? "" : (car.plate || ""));
+  const [nfp, setNfp] = useState(car.plate === "NFP");
+  const [runner, setRunner] = useState(car.runner || "");
+
+  const duplicate = tag.length === 5 && tagExists(tag, car.id);
+  const valid = tag.length === 5 && !duplicate;
+  const tc = colorOf(tagColor);
+
+  const save = () => {
+    onSave({
+      tag,
+      tagColor,
+      color: color.trim(),
+      colorHex,
+      brand: brand.trim(),
+      plate: nfp ? "NFP" : plate.trim().toUpperCase(),
+      runner,
+    });
+  };
+
+  return (
+    <Modal onClose={onClose} title="EDIT" badge={`TAG ${car.tag}`} badgeColor={tc}>
+      <CarForm
+        tag={tag} setTag={setTag}
+        tagColor={tagColor} setTagColor={setTagColor}
+        color={color} setColor={setColor}
+        colorHex={colorHex} setColorHex={setColorHex}
+        brand={brand} setBrand={setBrand}
+        plate={plate} setPlate={setPlate}
+        nfp={nfp} setNfp={setNfp}
+        runner={runner} setRunner={setRunner}
+        runners={runners}
+        duplicate={duplicate}
+      />
+
+      <button
+        onClick={save}
+        disabled={!valid}
+        className="w-full mt-3 disabled:bg-slate-200 disabled:text-slate-400 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d"
+        style={valid ? { background: `linear-gradient(180deg, ${tc.bg}, ${tc.bg}cc)`, color: tc.text } : {}}
+      >
+        SAVE CHANGES
+      </button>
+    </Modal>
+  );
+}
+
+// ── RETURN MODAL ────────────────────────────────────────────────────────────
+
+function ReturnModal({ car, keyHolder, runners, onReturn, onClose }) {
+  const [name, setName] = useState(keyHolder || "");
+  const tc = colorOf(car.tagColor);
+
+  return (
+    <Modal onClose={onClose} title="RETURN CAR" badge={`TAG ${car.tag}`} badgeColor={tc}>
+      <CarSummary car={car} tc={tc} />
+
+      <Section label="Who handed off the keys?" required>
+        <NameAutocomplete
+          value={name}
+          onChange={setName}
+          runners={runners}
+          placeholder="Driver name"
+          autoFocus
+        />
+        <div className="text-[10px] text-slate-500 mt-1">
+          Required — recorded for accountability. Start typing to pick from saved drivers.
+        </div>
+      </Section>
+
+      <button
+        onClick={() => onReturn(car, name.trim())}
+        disabled={!name.trim()}
+        className="w-full mt-3 disabled:bg-slate-200 disabled:text-slate-400 text-amber-300 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d flex items-center justify-center gap-1.5"
+        style={name.trim() ? { background: "linear-gradient(180deg, #1e293b, #0f172a)" } : {}}
+      >
+        <CheckCircle2 className="w-4 h-4" />
+        CONFIRM RETURN
+      </button>
+    </Modal>
+  );
+}
+
+// ── REPARK MODAL ────────────────────────────────────────────────────────────
+
+function ReparkModal({ car, keyHolder, runners, onRepark, onClose }) {
+  const [name, setName] = useState("");
+  const tc = colorOf(car.tagColor);
+
+  return (
+    <Modal onClose={onClose} title="REPARK" badge={`TAG ${car.tag}`} badgeColor={tc}>
+      <CarSummary car={car} tc={tc} />
+
+      <div className="bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2 text-[11px] text-amber-900">
+        Car is being moved. The driver below is taking the keys out.
+      </div>
+
+      <Section label="Who's taking the keys to repark?">
+        <NameAutocomplete
+          value={name}
+          onChange={setName}
+          runners={runners}
+          placeholder="Driver name (optional)"
+          autoFocus
+        />
+        <div className="text-[10px] text-slate-500 mt-1">
+          Start typing to pick from saved drivers.
+        </div>
+      </Section>
+
+      <button
+        onClick={() => onRepark(car, name.trim() || "—")}
+        className="w-full mt-3 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d flex items-center justify-center gap-1.5 text-amber-900"
+        style={{ background: "linear-gradient(180deg, #fde68a, #f59e0b)" }}
+      >
+        <RotateCw className="w-4 h-4" />
+        LOG REPARK
+      </button>
+    </Modal>
+  );
+}
+
+// ── CAR SUMMARY (in modals) ─────────────────────────────────────────────────
+
+function CarSummary({ car, tc }) {
+  const carLabel = [car.color, car.brand].filter(Boolean).join(" ") || "Untitled car";
+  return (
+    <div className="glossy rounded-lg p-2.5 mb-2 border-l-4 flex items-center gap-2.5" style={{ borderLeftColor: tc.bg }}>
+      {(car.brand || car.colorHex) ? (
+        <CarSilhouette brand={car.brand} color={car.colorHex || "#64748b"} size={36} />
+      ) : (
+        car.colorHex && <span className="w-6 h-6 rounded-full ring-1 ring-black/10 shrink-0" style={{ background: car.colorHex }} />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="font-bold text-sm truncate">{carLabel}</div>
+        <div className="mono text-[10px] text-slate-600 mt-0.5">
+          {car.plate === "NFP" ? "No front plate" : car.plate ? `Plate ···${car.plate}` : "No plate logged"}
+          {car.runner && ` · Dropped by ${car.runner}`}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── RUNNERS MODAL ───────────────────────────────────────────────────────────
+
+function RunnersModal({ runners, setRunners, keyHolder, setKeyHolder, onClose, newRunner, setNewRunner }) {
+  const addRunner = () => {
+    const n = newRunner.trim();
+    if (n && !runners.includes(n)) {
+      setRunners([...runners, n]);
+      setNewRunner("");
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} title="TEAM">
+      <Section label="Key holder on duty (you)">
+        <input
+          value={keyHolder}
+          onChange={e => setKeyHolder(e.target.value)}
+          placeholder="Your name"
+          className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+        />
+      </Section>
+
+      <Section label="Runners">
+        <div className="space-y-1 mb-2">
+          {runners.map(r => (
+            <div key={r} className="flex items-center justify-between glossy border border-white/60 px-2.5 py-1.5 rounded-lg">
+              <span className="mono text-sm font-semibold">{r}</span>
+              <button
+                onClick={() => setRunners(runners.filter(x => x !== r))}
+                className="text-slate-400 hover:text-red-600"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-1.5">
+          <input
+            value={newRunner}
+            onChange={e => setNewRunner(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && addRunner()}
+            placeholder="Add runner name"
+            className="flex-1 glossy border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+          />
+          <button
+            onClick={addRunner}
+            className="text-slate-900 font-bold px-3 rounded-lg btn-3d"
+            style={{ background: "linear-gradient(180deg, #fde68a, #f59e0b)" }}
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+      </Section>
+
+      <button
+        onClick={onClose}
+        className="w-full mt-3 text-amber-300 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d"
+        style={{ background: "linear-gradient(180deg, #1e293b, #0f172a)" }}
+      >
+        DONE
+      </button>
+    </Modal>
+  );
+}
+
+// ── NOTES + PHOTOS MODAL ────────────────────────────────────────────────────
+
+const NOTE_TAGS = [
+  { label: "Damage", color: "#dc2626", icon: "⚠️" },
+  { label: "Scratch", color: "#f97316", icon: "🪛" },
+  { label: "Dent", color: "#ea580c", icon: "🔨" },
+  { label: "Interior issue", color: "#a855f7", icon: "🪑" },
+  { label: "Key issue", color: "#3b82f6", icon: "🔑" },
+  { label: "Customer note", color: "#10b981", icon: "💬" },
+  { label: "Pre-existing", color: "#64748b", icon: "📋" },
+];
+
+function NotesModal({ car, onSave, onClose }) {
+  const [notes, setNotes] = useState(car.notes || "");
+  const [photos, setPhotos] = useState(car.photos || []);
+  const fileRef = useRef(null);
+  const galleryRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const tc = colorOf(car.tagColor);
+
+  // Compress image to fit storage (max ~800px, JPEG 0.7 quality)
+  const compressImage = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 1024;
+        let w = img.width, h = img.height;
+        if (w > h && w > MAX) { h = h * (MAX / w); w = MAX; }
+        else if (h > MAX) { w = w * (MAX / h); h = MAX; }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+          resolve(dataUrl);
+        } catch (e) {
+          reject(e);
+        }
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+  const addPhotos = async (files) => {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    try {
+      const arr = Array.from(files);
+      const newPhotos = [];
+      for (const file of arr) {
+        try {
+          const dataUrl = await compressImage(file);
+          newPhotos.push({
+            id: Date.now() + Math.random(),
+            dataUrl,
+            addedAt: Date.now(),
+          });
+        } catch (err) {
+          console.error("Photo failed:", err);
+        }
+      }
+      setPhotos(prev => [...prev, ...newPhotos]);
+    } finally {
+      setUploading(false);
+      // Reset inputs so the same file can be picked again later
+      if (fileRef.current) fileRef.current.value = "";
+      if (galleryRef.current) galleryRef.current.value = "";
+    }
+  };
+
+  const removePhoto = (id) => setPhotos(photos.filter(p => p.id !== id));
+
+  const appendTag = (label) => {
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const line = `[${label} · ${stamp}] `;
+    setNotes(notes ? `${notes}\n${line}` : line);
+  };
+
+  return (
+    <Modal onClose={onClose} title="NOTES & PHOTOS" badge={`TAG ${car.tag}`} badgeColor={tc}>
+      <CarSummary car={car} tc={tc} />
+
+      <Section label="Quick tags">
+        <div className="flex flex-wrap gap-1">
+          {NOTE_TAGS.map(t => (
+            <button
+              key={t.label}
+              onClick={() => appendTag(t.label)}
+              className="text-[11px] px-2 py-1 rounded-lg btn-3d font-bold flex items-center gap-1"
+              style={{ background: `${t.color}15`, color: t.color, border: `1px solid ${t.color}40` }}
+            >
+              <span>{t.icon}</span>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section label="Notes">
+        <textarea
+          value={notes}
+          onChange={e => setNotes(e.target.value)}
+          placeholder="Damage, interactions, key issues, customer requests..."
+          rows={4}
+          className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300 resize-none"
+        />
+      </Section>
+
+      <Section label={`Photos${photos.length ? ` (${photos.length})` : ""}`}>
+        <div className="grid grid-cols-3 gap-1.5">
+          {photos.map(p => (
+            <div key={p.id} className="relative aspect-square rounded-lg overflow-hidden tag-3d">
+              <img src={p.dataUrl} alt="" className="w-full h-full object-cover" />
+              <button
+                onClick={() => removePhoto(p.id)}
+                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white grid place-items-center"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            className="aspect-square rounded-lg border-2 border-dashed border-amber-400 bg-amber-50 grid place-items-center text-amber-700 hover:bg-amber-100 transition-colors disabled:opacity-50"
+          >
+            <div className="text-center">
+              <Camera className="w-5 h-5 mx-auto" strokeWidth={2.2} />
+              <div className="text-[9px] mono font-bold mt-0.5">{uploading ? "..." : "CAMERA"}</div>
+            </div>
+          </button>
+          <button
+            onClick={() => galleryRef.current?.click()}
+            disabled={uploading}
+            className="aspect-square rounded-lg border-2 border-dashed border-indigo-400 bg-indigo-50 grid place-items-center text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-50"
+          >
+            <div className="text-center">
+              <ImageIcon className="w-5 h-5 mx-auto" strokeWidth={2.2} />
+              <div className="text-[9px] mono font-bold mt-0.5">{uploading ? "..." : "GALLERY"}</div>
+            </div>
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => addPhotos(e.target.files)}
+          className="hidden"
+        />
+        <input
+          ref={galleryRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={(e) => addPhotos(e.target.files)}
+          className="hidden"
+        />
+        <div className="text-[10px] text-slate-500 mt-1">
+          Photos are auto-compressed and saved with the car. They appear in the exported PDF.
+        </div>
+      </Section>
+
+      <button
+        onClick={() => onSave(car.id, notes, photos)}
+        className="w-full mt-3 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d text-slate-900"
+        style={{ background: "linear-gradient(180deg, #fde68a, #f59e0b)" }}
+      >
+        SAVE
+      </button>
+    </Modal>
+  );
+}
+
+// ── EXPORT (PDF report) ─────────────────────────────────────────────────────
+
+function ExportModal({ cars, history, keyHolder, eventName, supervisor, eventDate, logo, onClose }) {
+  const [scope, setScope] = useState("all"); // all | active | history | flagged
+  const [building, setBuilding] = useState(false);
+
+  const flagged = [...cars, ...history].filter(c => (c.notes && c.notes.trim()) || (c.photos && c.photos.length));
+  const counts = { all: cars.length + history.length, active: cars.length, history: history.length, flagged: flagged.length };
+
+  const buildReport = async () => {
+    setBuilding(true);
+    let list = [];
+    if (scope === "all") list = [...cars, ...history];
+    else if (scope === "active") list = cars;
+    else if (scope === "history") list = history;
+    else if (scope === "flagged") list = flagged;
+
+    // Sort by tag number
+    list = [...list].sort((a, b) => Number(a.tag) - Number(b.tag));
+
+    const now = new Date();
+    const dateStr = now.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    const fmtDuration = (ms) => {
+      const m = Math.floor(ms / 60000);
+      const h = Math.floor(m / 60);
+      return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
+    };
+
+    const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Soiree Valet Report — ${dateStr}</title>
+<style>
+  @page { size: letter; margin: 0.6in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 11pt; line-height: 1.4; }
+  .header { border-bottom: 3px solid #1e1b4b; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .brand { font-size: 18pt; font-weight: 800; color: #1e1b4b; letter-spacing: -0.02em; }
+  .sub { font-size: 9pt; color: #6366f1; letter-spacing: 0.2em; font-weight: 700; margin-top: 2px; }
+  .meta { text-align: right; font-size: 9pt; color: #475569; }
+  .meta strong { color: #0f172a; }
+  .summary { display: flex; gap: 12px; margin-bottom: 20px; }
+  .stat { flex: 1; padding: 10px; background: #f1f5f9; border-radius: 8px; }
+  .stat-num { font-size: 18pt; font-weight: 800; color: #1e1b4b; line-height: 1; }
+  .stat-label { font-size: 8pt; text-transform: uppercase; color: #64748b; letter-spacing: 0.1em; margin-top: 4px; font-weight: 600; }
+  h2 { font-size: 12pt; color: #1e1b4b; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; }
+  .car { page-break-inside: avoid; margin-bottom: 14px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 8px; }
+  .car-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .tag { display: inline-block; padding: 4px 8px; border-radius: 6px; font-family: monospace; font-weight: 800; font-size: 11pt; border: 1px solid rgba(0,0,0,0.1); }
+  .car-title { font-weight: 700; font-size: 11pt; flex: 1; }
+  .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8pt; font-weight: 700; background: #f1f5f9; color: #475569; }
+  .badge.flag { background: #fef3c7; color: #92400e; }
+  .badge.ret { background: #d1fae5; color: #065f46; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 9pt; color: #475569; }
+  .grid b { color: #0f172a; font-weight: 600; }
+  .notes { margin-top: 6px; padding: 6px 8px; background: #fef3c7; border-left: 3px solid #f59e0b; border-radius: 4px; font-size: 9pt; white-space: pre-wrap; }
+  .photos { margin-top: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
+  .footer { margin-top: 30px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 8pt; color: #94a3b8; text-align: center; }
+  @media print { .no-print { display: none !important; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  .print-btn { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px; background: #1e1b4b; color: white; border: none; border-radius: 999px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+</style></head><body>
+<div class="header">
+  <div style="display:flex;align-items:center;gap:14px;">
+    ${logo ? `<img src="${logo}" alt="" style="width:48px;height:48px;border-radius:8px;object-fit:cover;border:1px solid #e2e8f0;" />` : ""}
+    <div>
+      <div class="brand">SOIREE VALET</div>
+      <div class="sub">${eventName ? escapeHtml(eventName).toUpperCase() : "EVENT REPORT"}</div>
+    </div>
+  </div>
+  <div class="meta">
+    <div><strong>${eventDate ? new Date(eventDate + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }) : dateStr}</strong></div>
+    <div>Generated ${dateStr.split(",")[0]} at ${timeStr}</div>
+    ${supervisor ? `<div>Supervisor: <strong>${escapeHtml(supervisor)}</strong></div>` : ""}
+    ${keyHolder ? `<div>Key holder: <strong>${escapeHtml(keyHolder)}</strong></div>` : ""}
+    <div>Scope: <strong>${scope.toUpperCase()}</strong></div>
+  </div>
+</div>
+
+<div class="summary">
+  <div class="stat"><div class="stat-num">${cars.length + history.length}</div><div class="stat-label">Total cars</div></div>
+  <div class="stat"><div class="stat-num">${history.length}</div><div class="stat-label">Returned</div></div>
+  <div class="stat"><div class="stat-num">${cars.length}</div><div class="stat-label">On rack</div></div>
+  <div class="stat"><div class="stat-num">${flagged.length}</div><div class="stat-label">Flagged</div></div>
+</div>
+
+<h2>Cars (${list.length})</h2>
+${list.length === 0 ? "<p style='color:#94a3b8;font-style:italic;'>No cars in this scope.</p>" : ""}
+${list.map(c => {
+  const tc = colorOf(c.tagColor);
+  const isReturned = !!c.returnedAt;
+  const label = [c.color, c.brand].filter(Boolean).join(" ") || "Untitled";
+  return `<div class="car">
+    <div class="car-head">
+      <span class="tag" style="background:${tc.bg};color:${tc.text};">${escapeHtml(String(c.tag))}</span>
+      <span class="car-title">${escapeHtml(label)}</span>
+      ${c.plate ? `<span class="badge">${c.plate === "NFP" ? "No front plate" : "···" + escapeHtml(c.plate)}</span>` : ""}
+      ${isReturned ? `<span class="badge ret">RETURNED</span>` : `<span class="badge">ON RACK</span>`}
+      ${(c.notes || (c.photos||[]).length) ? `<span class="badge flag">FLAGGED</span>` : ""}
+    </div>
+    <div class="grid">
+      <div>Dropped by: <b>${escapeHtml(c.runner || "—")}</b></div>
+      <div>Key holder: <b>${escapeHtml(c.keyHolder || "—")}</b></div>
+      <div>Dropped at: <b>${fmtTime(c.droppedAt)}</b></div>
+      ${isReturned ? `<div>Returned at: <b>${fmtTime(c.returnedAt)}</b></div>` : `<div>Time on rack: <b>${fmtDuration(Date.now() - c.droppedAt)}</b></div>`}
+      ${isReturned ? `<div>Returned by: <b>${escapeHtml(c.returnedBy || "—")}</b></div>` : ""}
+      ${isReturned ? `<div>Duration: <b>${fmtDuration(c.durationMs)}</b></div>` : ""}
+      ${c.reparkCount ? `<div>Reparks: <b>×${c.reparkCount}</b></div>` : ""}
+    </div>
+    ${c.notes ? `<div class="notes">${escapeHtml(c.notes)}</div>` : ""}
+    ${(c.photos||[]).length ? `<div class="photos">${c.photos.map(p => `<img src="${p.dataUrl}" />`).join("")}</div>` : ""}
+  </div>`;
+}).join("")}
+
+<div class="footer">Soiree Valet · Key Log report · ${list.length} record${list.length !== 1 ? "s" : ""}</div>
+<button class="print-btn no-print" onclick="window.print()">Save as PDF</button>
+</body></html>`;
+
+    // Open in a new tab so user can print to PDF
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, "_blank");
+    if (!w) {
+      // Pop-up blocked - fall back to download
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `soiree-valet-report-${now.toISOString().slice(0,10)}.html`;
+      a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setBuilding(false);
+    onClose();
+  };
+
+  return (
+    <Modal onClose={onClose} title="EXPORT REPORT">
+      <div className="text-[11px] text-slate-600 mb-2">
+        Build a printable report. The browser will open it in a new tab — tap <b>Save as PDF</b> to download.
+      </div>
+
+      <Section label="What to include">
+        <div className="space-y-1.5">
+          {[
+            { id: "all", label: "Everything", desc: "All cars, on rack + returned" },
+            { id: "active", label: "On rack only", desc: "Cars still parked" },
+            { id: "history", label: "Returned only", desc: "Completed handoffs" },
+            { id: "flagged", label: "Flagged only", desc: "Cars with notes or photos" },
+          ].map(opt => (
+            <button
+              key={opt.id}
+              onClick={() => setScope(opt.id)}
+              className={`w-full text-left p-2.5 rounded-lg border-2 transition-all ${
+                scope === opt.id ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-sm">{opt.label}</div>
+                  <div className="text-[10px] text-slate-500">{opt.desc}</div>
+                </div>
+                <div className="mono text-xs font-bold text-slate-400">{counts[opt.id]}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <button
+        onClick={buildReport}
+        disabled={building || counts[scope] === 0}
+        className="w-full mt-3 disabled:bg-slate-200 disabled:text-slate-400 text-amber-300 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d flex items-center justify-center gap-1.5"
+        style={!building && counts[scope] > 0 ? { background: "linear-gradient(180deg, #1e293b, #0f172a)" } : {}}
+      >
+        <FileDown className="w-4 h-4" />
+        {building ? "BUILDING..." : "GENERATE REPORT"}
+      </button>
+    </Modal>
+  );
+}
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// ── STAT CARD ───────────────────────────────────────────────────────────────
+
+function StatCard({ label, value, color, icon: Icon, isDark, highlight }) {
+  const [prev, setPrev] = useState(value);
+  const [pop, setPop] = useState(false);
+  useEffect(() => {
+    if (value !== prev) {
+      setPop(true);
+      setPrev(value);
+      const t = setTimeout(() => setPop(false), 400);
+      return () => clearTimeout(t);
+    }
+  }, [value, prev]);
+
+  return (
+    <div
+      className="stat-card relative rounded-xl p-2 card-3d overflow-hidden"
+      style={{
+        background: highlight
+          ? `linear-gradient(135deg, ${color}dd 0%, ${color}99 100%)`
+          : isDark
+            ? `linear-gradient(135deg, ${color}30 0%, ${color}15 100%)`
+            : `linear-gradient(135deg, ${color}25 0%, ${color}10 100%)`,
+        border: `1px solid ${color}40`,
+      }}
+    >
+      <div className="relative z-10">
+        <div className="flex items-center justify-between mb-0.5">
+          <Icon className="w-3.5 h-3.5" style={{ color: highlight ? "white" : color }} strokeWidth={2.5} />
+          {highlight && <Sparkles className="w-2.5 h-2.5 text-white/80 float" />}
+        </div>
+        <div className={`mono text-2xl font-extrabold leading-none ${pop ? "count-pop" : ""}`} style={{ color: highlight ? "white" : (isDark ? "#f1f5f9" : "#0f172a") }}>
+          {value}
+        </div>
+        <div className="text-[9px] mono font-bold tracking-wider mt-0.5 truncate" style={{ color: highlight ? "rgba(255,255,255,0.85)" : (isDark ? "#94a3b8" : "#64748b") }}>
+          {label.toUpperCase()}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── SETTINGS MODAL (event info, logo, reset) ────────────────────────────────
+
+function SettingsModal({ eventName, setEventName, supervisor, setSupervisor, eventDate, setEventDate,
+                         keyHolder, setKeyHolder, logo, setLogo, theme, setTheme,
+                         onReset, onClose }) {
+  const logoRef = useRef(null);
+
+  const uploadLogo = async (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 256;
+        let w = img.width, h = img.height;
+        if (w > h && w > MAX) { h = h * (MAX / w); w = MAX; }
+        else if (h > MAX) { w = w * (MAX / h); h = MAX; }
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        setLogo(canvas.toDataURL("image/png"));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <Modal onClose={onClose} title="EVENT SETTINGS">
+      <Section label="Event name">
+        <input
+          value={eventName}
+          onChange={e => setEventName(e.target.value)}
+          placeholder="e.g. Smith Wedding, Gala 2026"
+          className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+        />
+      </Section>
+
+      <Section label="Event date">
+        <input
+          type="date"
+          value={eventDate}
+          onChange={e => setEventDate(e.target.value)}
+          className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+        />
+      </Section>
+
+      <Section label="Supervisor">
+        <input
+          value={supervisor}
+          onChange={e => setSupervisor(e.target.value)}
+          placeholder="Supervisor name"
+          className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+        />
+      </Section>
+
+      <Section label="Key holder on duty (you)">
+        <input
+          value={keyHolder}
+          onChange={e => setKeyHolder(e.target.value)}
+          placeholder="Your name"
+          className="w-full glossy border border-slate-300 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+        />
+      </Section>
+
+      <Section label="Logo">
+        <div className="flex items-center gap-2">
+          <div className="w-14 h-14 rounded-xl tag-3d grid place-items-center overflow-hidden bg-white">
+            {logo ? (
+              <img src={logo} alt="Logo" className="w-full h-full object-cover" />
+            ) : (
+              <div className="text-[9px] mono text-slate-400 font-bold">NO LOGO</div>
+            )}
+          </div>
+          <button
+            onClick={() => logoRef.current?.click()}
+            className="flex-1 btn-3d text-xs mono font-bold px-3 py-2 rounded-lg bg-white border border-slate-300 flex items-center justify-center gap-1.5 text-slate-700"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            {logo ? "REPLACE LOGO" : "UPLOAD LOGO"}
+          </button>
+          {logo && (
+            <button
+              onClick={() => setLogo("")}
+              className="btn-3d px-2.5 py-2 rounded-lg bg-red-50 text-red-700 border border-red-200"
+              title="Remove logo"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        <input
+          ref={logoRef}
+          type="file"
+          accept="image/*"
+          onChange={(e) => uploadLogo(e.target.files?.[0])}
+          className="hidden"
+        />
+      </Section>
+
+      <Section label="Theme">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setTheme("light")}
+            className={`btn-3d py-2 rounded-lg flex items-center justify-center gap-1.5 mono text-xs font-bold ${
+              theme === "light" ? "ring-2 ring-amber-400" : ""
+            }`}
+            style={{ background: "linear-gradient(135deg, #fef3c7, #fcd34d)", color: "#78350f" }}
+          >
+            <Sun className="w-3.5 h-3.5" />
+            LIGHT
+          </button>
+          <button
+            onClick={() => setTheme("dark")}
+            className={`btn-3d py-2 rounded-lg flex items-center justify-center gap-1.5 mono text-xs font-bold text-white ${
+              theme === "dark" ? "ring-2 ring-amber-400" : ""
+            }`}
+            style={{ background: "linear-gradient(135deg, #1e1b4b, #0f172a)" }}
+          >
+            <Moon className="w-3.5 h-3.5" />
+            DARK
+          </button>
+        </div>
+      </Section>
+
+      <div className="pt-2 mt-2 border-t border-slate-200">
+        <button
+          onClick={onReset}
+          className="w-full btn-3d py-2.5 rounded-xl mono text-sm tracking-wider font-extrabold flex items-center justify-center gap-1.5 text-white"
+          style={{ background: "linear-gradient(180deg, #ef4444, #b91c1c)" }}
+        >
+          <RefreshCw className="w-4 h-4" />
+          RESET EVERYTHING
+        </button>
+        <div className="text-[10px] text-slate-500 mt-1 text-center">
+          Clears all cars and history. Keeps team and event info.
+        </div>
+      </div>
+
+      <button
+        onClick={onClose}
+        className="w-full mt-3 text-amber-300 font-extrabold py-2.5 rounded-xl mono text-sm tracking-wider btn-3d"
+        style={{ background: "linear-gradient(180deg, #1e293b, #0f172a)" }}
+      >
+        DONE
+      </button>
+    </Modal>
+  );
+}
+
+// ── RESET CONFIRM MODAL ─────────────────────────────────────────────────────
+
+function ResetModal({ rackCount, parkingCount, historyCount, onConfirm, onClose }) {
+  const [confirm, setConfirm] = useState("");
+  const total = rackCount + parkingCount + historyCount;
+  const canReset = confirm.toUpperCase() === "RESET";
+
+  return (
+    <Modal onClose={onClose} title="⚠️ RESET EVERYTHING">
+      <div className="bg-red-50 border-2 border-red-300 rounded-lg p-3 mb-2">
+        <div className="font-bold text-red-900 text-sm mb-1">This will permanently delete:</div>
+        <ul className="text-xs text-red-800 space-y-0.5 ml-3">
+          <li>• {rackCount} car{rackCount !== 1 ? "s" : ""} on the rack</li>
+          <li>• {parkingCount} car{parkingCount !== 1 ? "s" : ""} being reparked</li>
+          <li>• {historyCount} returned car record{historyCount !== 1 ? "s" : ""}</li>
+          <li>• All notes and photos</li>
+        </ul>
+        <div className="text-[11px] text-red-700 mt-2 font-semibold">
+          Team names, event info, and logo will be kept. Export a PDF first if you want a record.
+        </div>
+      </div>
+
+      <Section label='Type RESET to confirm'>
+        <input
+          value={confirm}
+          onChange={e => setConfirm(e.target.value)}
+          placeholder="RESET"
+          className="w-full glossy border-2 border-red-300 rounded-lg px-2.5 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-red-400 text-center mono tracking-widest"
+          autoFocus
+        />
+      </Section>
+
+      <div className="flex gap-2 mt-2">
+        <button
+          onClick={onClose}
+          className="flex-1 btn-3d py-2.5 rounded-xl mono text-sm tracking-wider font-extrabold bg-white border border-slate-300 text-slate-700"
+        >
+          CANCEL
+        </button>
+        <button
+          onClick={onConfirm}
+          disabled={!canReset}
+          className="flex-1 btn-3d py-2.5 rounded-xl mono text-sm tracking-wider font-extrabold disabled:bg-slate-200 disabled:text-slate-400 text-white"
+          style={canReset ? { background: "linear-gradient(180deg, #ef4444, #b91c1c)" } : {}}
+        >
+          {total > 0 ? "DELETE ALL" : "RESET"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ── PRIMITIVES ──────────────────────────────────────────────────────────────
+
+function Modal({ children, onClose, title, badge, badgeColor }) {
+  const bg = badgeColor?.bg || "#facc15";
+  const text = badgeColor?.text || "#1c1917";
+  return (
+    <div className="fixed inset-0 z-30 backdrop-blur-md fade-in flex items-end sm:items-center justify-center p-0 sm:p-4" style={{ background: "rgba(15, 23, 42, 0.5)" }}>
+      <div className="glossy w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl slide-up max-h-[95vh] overflow-y-auto border border-white/60 shadow-2xl">
+        <div className="sticky top-0 z-10 px-3 py-2.5 flex items-center justify-between border-b border-white/40" style={{
+          background: "linear-gradient(135deg, #1e1b4b 0%, #4c1d95 100%)",
+        }}>
+          <div className="flex items-center gap-2">
+            <div className="mono text-[10px] tracking-widest text-amber-300 font-extrabold">{title}</div>
+            {badge && (
+              <div className="mono text-[10px] font-extrabold px-1.5 py-0.5 rounded-md tag-3d" style={{ background: bg, color: text }}>
+                {badge}
+              </div>
+            )}
+          </div>
+          <button onClick={onClose} className="text-white/70 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-3 space-y-2">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Section({ label, required, accent, children }) {
+  return (
+    <div className="mb-2">
+      <label className="mono text-[9px] tracking-widest text-slate-500 font-extrabold block mb-1 flex items-center gap-1">
+        {accent && <span className="w-1 h-3 rounded-sm" style={{ background: accent }} />}
+        {label}
+        {required && <span className="text-amber-600">*</span>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(React.createElement(ValetKeyApp));
+</script>
+</body>
+</html>
